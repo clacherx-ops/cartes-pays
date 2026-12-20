@@ -1,18 +1,77 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import { PAYS, RARETES, tirerCarte } from './pays.js'
 
 const MAX_PAQUETS = 5
 const RECHARGE_MS = 15 * 60 * 1000
+const PRIX_PAQUET = 50
+const RECOMPENSES = [5, 10, 15, 20, 25, 30, 35]
+const ORDRE = ['ultra', 'legendaire', 'mythique', 'epique', 'super_rare', 'rare']
 
-function Carte({ pays }) {
+let audioCtx = null
+function son(freq, duree, type = 'sine', volume = 0.15, delai = 0) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)()
+    const o = audioCtx.createOscillator()
+    const g = audioCtx.createGain()
+    o.type = type
+    o.frequency.value = freq
+    const t = audioCtx.currentTime + delai
+    g.gain.setValueAtTime(volume, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duree)
+    o.connect(g)
+    g.connect(audioCtx.destination)
+    o.start(t)
+    o.stop(t + duree)
+  } catch (e) {}
+}
+function sonOuverture() { son(180, 0.5, 'sawtooth', 0.12); son(260, 0.5, 'sawtooth', 0.1, 0.15); son(520, 0.35, 'triangle', 0.15, 0.5) }
+function sonClic() { son(660, 0.12, 'triangle', 0.15) }
+function sonRevele(rarete) {
+  const notes = { rare: [523], super_rare: [523, 659], epique: [523, 659, 784], mythique: [523, 659, 784, 1047], legendaire: [523, 659, 784, 1047, 1319], ultra: [523, 659, 784, 1047, 1319, 1568, 2093] }
+  const l = notes[rarete] || [523]
+  l.forEach((f, i) => son(f, 0.4, 'triangle', 0.16, i * 0.09))
+}
+function sonRoue() { for (let i = 0; i < 14; i++) son(300 + i * 25, 0.08, 'square', 0.06, i * 0.22) }
+
+function Carte({ pays, grise, onClick, grande, nouveau }) {
   const r = RARETES.find((x) => x.id === pays.rarete)
   const style = { '--c': r.couleur === 'ultra' ? '#8e44ad' : r.couleur }
+  const fond = 'https://picsum.photos/seed/' + pays.code + '/400/220'
   return (
-    <div className={'carte ' + pays.rarete} style={style}>
-      <img src={'https://flagcdn.com/w80/' + pays.code + '.png'} alt={pays.nom} />
-      <div className="nom">{pays.nom}</div>
-      <div className="rar">{r.nom}</div>
+    <div className={'carte ' + pays.rarete + (grise ? ' grise' : '') + (grande ? ' carte-grande' : '') + (nouveau ? ' entree' : '')} style={style} onClick={onClick}>
+      <div className="haut">
+        <div className="nom">{pays.nom}</div>
+        <img className="drapeau" src={'https://flagcdn.com/w80/' + pays.code + '.png'} alt="" />
+      </div>
+      <div className="image" style={{ backgroundImage: 'url(' + fond + ')' }} />
+      <div className="bas">{r.nom}</div>
+    </div>
+  )
+}
+
+function Fiche({ pays, onFermer }) {
+  const [info, setInfo] = useState(null)
+  useEffect(() => {
+    fetch('https://restcountries.com/v3.1/alpha/' + pays.code + '?fields=capital,population,area,region,subregion,languages,currencies')
+      .then((r) => r.json()).then((d) => setInfo(Array.isArray(d) ? d[0] : d)).catch(() => setInfo({}))
+  }, [pays.code])
+  const fmt = (n) => (n || n === 0 ? Number(n).toLocaleString('fr-FR') : 'inconnu')
+  const liste = (o) => (o ? Object.values(o).map((x) => x.name || x).join(', ') : 'inconnu')
+  return (
+    <div className="fiche" onClick={onFermer}>
+      <div className="contenu" onClick={(e) => e.stopPropagation()}>
+        <Carte pays={pays} grande />
+        <div className="infos">
+          <div className="info"><b>Capitale</b>{info ? (info.capital || ['inconnue'])[0] : '...'}</div>
+          <div className="info"><b>Habitants</b>{info ? fmt(info.population) : '...'}</div>
+          <div className="info"><b>Superficie</b>{info ? fmt(info.area) + ' km2' : '...'}</div>
+          <div className="info"><b>Région</b>{info ? (info.subregion || info.region || 'inconnue') : '...'}</div>
+          <div className="info"><b>Langues</b>{info ? liste(info.languages) : '...'}</div>
+          <div className="info"><b>Monnaie</b>{info ? liste(info.currencies) : '...'}</div>
+        </div>
+        <p className="centre"><button className="second" onClick={onFermer}>Fermer</button></p>
+      </div>
     </div>
   )
 }
@@ -22,34 +81,29 @@ function Connexion() {
   const [mdp, setMdp] = useState('')
   const [msg, setMsg] = useState('')
   const email = (p) => p.trim().toLowerCase() + '@cartes-pays.app'
-
   async function entrer() {
     const { error } = await supabase.auth.signInWithPassword({ email: email(pseudo), password: mdp })
     if (error) setMsg('Pseudo ou mot de passe incorrect')
   }
-
   async function creer() {
-    if (pseudo.trim().length < 3 || mdp.length < 6) {
-      setMsg('Pseudo : 3 lettres minimum. Mot de passe : 6 caractères minimum.')
-      return
-    }
+    if (pseudo.trim().length < 3 || mdp.length < 6) { setMsg('Pseudo : 3 lettres minimum. Mot de passe : 6 caractères minimum.'); return }
     const { data, error } = await supabase.auth.signUp({ email: email(pseudo), password: mdp })
     if (error) { setMsg(error.message); return }
-    if (data.user) {
-      await supabase.from('profiles').insert({ id: data.user.id, pseudo: pseudo.trim() })
-    }
+    if (data.user) await supabase.from('profiles').insert({ id: data.user.id, pseudo: pseudo.trim() })
   }
-
   return (
-    <div className="page">
-      <h1>Cartes des pays</h1>
-      <input placeholder="Pseudo" value={pseudo} onChange={(e) => setPseudo(e.target.value)} />
-      <input placeholder="Mot de passe" type="password" value={mdp} onChange={(e) => setMdp(e.target.value)} />
-      <div className="ligne">
-        <button onClick={entrer}>Se connecter</button>
-        <button className="second" onClick={creer}>Créer un compte</button>
+    <div className="page connexion">
+      <div className="logo">EXPLORIUM</div>
+      <div className="sous-logo">Collectionne tous les pays du monde</div>
+      <div className="verre">
+        <input placeholder="Pseudo" value={pseudo} onChange={(e) => setPseudo(e.target.value)} />
+        <input placeholder="Mot de passe" type="password" value={mdp} onChange={(e) => setMdp(e.target.value)} />
+        <div className="ligne">
+          <button onClick={entrer}>Se connecter</button>
+          <button className="second" onClick={creer}>Créer un compte</button>
+        </div>
+        <p className="petit">{msg}</p>
       </div>
-      <p className="petit">{msg}</p>
     </div>
   )
 }
@@ -58,73 +112,123 @@ function Jeu({ user }) {
   const [profil, setProfil] = useState(null)
   const [cartes, setCartes] = useState([])
   const [onglet, setOnglet] = useState('paquets')
-  const [tirage, setTirage] = useState([])
   const [maintenant, setMaintenant] = useState(Date.now())
   const [amis, setAmis] = useState([])
   const [echanges, setEchanges] = useState([])
   const [ami, setAmi] = useState('')
   const [offre, setOffre] = useState('')
   const [demande, setDemande] = useState('')
+  const [erreur, setErreur] = useState('')
+  const [scene, setScene] = useState(null)
+  const [fiche, setFiche] = useState(null)
+  const [angle, setAngle] = useState(0)
+  const [gainRoue, setGainRoue] = useState(null)
+  const cartesRef = useRef([])
 
   useEffect(() => { const t = setInterval(() => setMaintenant(Date.now()), 1000); return () => clearInterval(t) }, [])
 
   async function charger() {
-    const { data: p } = await supabase.from('profiles').select('*').eq('id', user.id).single()
+    let { data: p } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle()
+    if (!p) {
+      const pseudo = (user.email || 'joueur').split('@')[0]
+      const { data: cree, error } = await supabase.from('profiles').insert({ id: user.id, pseudo }).select().single()
+      if (error) { setErreur(error.message); return }
+      p = cree
+    }
     const { data: c } = await supabase.from('cartes_possedees').select('*').eq('user_id', user.id)
     const { data: a } = await supabase.from('profiles').select('id,pseudo').neq('id', user.id)
     const { data: e } = await supabase.from('echanges').select('*').order('cree_le', { ascending: false })
-    setProfil(p); setCartes(c || []); setAmis(a || []); setEchanges(e || [])
+    setProfil(p); setCartes(c || []); cartesRef.current = c || []; setAmis(a || []); setEchanges(e || [])
   }
   useEffect(() => { charger() }, [])
 
   function paquetsActuels() {
     if (!profil) return { n: 0, reste: 0 }
-    const gagnes = Math.floor((maintenant - new Date(profil.derniere_recharge).getTime()) / RECHARGE_MS)
+    const ecoule = maintenant - new Date(profil.derniere_recharge).getTime()
+    const gagnes = Math.floor(ecoule / RECHARGE_MS)
     const n = Math.min(MAX_PAQUETS, profil.paquets + Math.max(0, gagnes))
-    const reste = n >= MAX_PAQUETS ? 0 : RECHARGE_MS - ((maintenant - new Date(profil.derniere_recharge).getTime()) % RECHARGE_MS)
+    const reste = n >= MAX_PAQUETS ? 0 : RECHARGE_MS - (ecoule % RECHARGE_MS)
     return { n, reste }
+  }
+
+  async function ajouter(userId, nomPays, delta) {
+    const { data } = await supabase.from('cartes_possedees').select('*').eq('user_id', userId).eq('pays', nomPays).maybeSingle()
+    if (data) await supabase.from('cartes_possedees').update({ quantite: data.quantite + delta }).eq('id', data.id)
+    else if (delta > 0) await supabase.from('cartes_possedees').insert({ user_id: userId, pays: nomPays, quantite: delta })
   }
 
   async function ouvrirPaquet() {
     const { n } = paquetsActuels()
     if (n < 1) return
     const sortis = [tirerCarte(), tirerCarte(), tirerCarte()]
-    for (const p of sortis) {
-      const existante = cartes.find((c) => c.pays === p.nom)
-      if (existante) {
-        await supabase.from('cartes_possedees').update({ quantite: existante.quantite + 1 }).eq('id', existante.id)
-        existante.quantite += 1
-      } else {
-        const { data } = await supabase.from('cartes_possedees').insert({ user_id: user.id, pays: p.nom }).select().single()
-        if (data) cartes.push(data)
-      }
-    }
-    const reste = n - 1
-    await supabase.from('profiles').update({ paquets: reste, derniere_recharge: new Date().toISOString() }).eq('id', user.id)
-    setTirage(sortis)
+    for (const p of sortis) await ajouter(user.id, p.nom, 1)
+    await supabase.from('profiles').update({ paquets: n - 1, derniere_recharge: new Date().toISOString() }).eq('id', user.id)
+    sonOuverture()
+    setScene({ etape: 'paquet', cartes: sortis, i: 0 })
+    setTimeout(() => { setScene((s) => (s ? { ...s, etape: 'carte' } : s)); sonRevele(sortis[0].rarete) }, 1700)
     charger()
   }
 
-  const rarete = (nom) => PAYS.find((p) => p.nom === nom)?.rarete
+  function suivante() {
+    sonClic()
+    setScene((s) => {
+      if (!s) return s
+      if (s.i + 1 >= s.cartes.length) return null
+      setTimeout(() => sonRevele(s.cartes[s.i + 1].rarete), 150)
+      return { ...s, i: s.i + 1 }
+    })
+  }
 
+  async function acheterPaquet() {
+    if (profil.gemmes < PRIX_PAQUET) return
+    sonClic()
+    await supabase.from('profiles').update({ gemmes: profil.gemmes - PRIX_PAQUET, paquets: Math.min(MAX_PAQUETS, paquetsActuels().n) + 1 > MAX_PAQUETS ? paquetsActuels().n : paquetsActuels().n + 1, derniere_recharge: profil.derniere_recharge }).eq('id', user.id)
+    charger()
+  }
+
+  const aujourdhui = () => new Date().toISOString().slice(0, 10)
+  const hier = () => new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+  function etatSerie() {
+    if (!profil) return { serie: 0, dispo: false }
+    const d = profil.derniere_recompense
+    if (d === aujourdhui()) return { serie: profil.serie, dispo: false }
+    if (d === hier()) return { serie: profil.serie, dispo: true }
+    return { serie: 0, dispo: true }
+  }
+
+  async function recupererRecompense() {
+    const { serie, dispo } = etatSerie()
+    if (!dispo) return
+    const jour = serie % 7
+    const gain = RECOMPENSES[jour]
+    sonClic(); son(880, 0.3, 'triangle', 0.15, 0.1); son(1175, 0.4, 'triangle', 0.15, 0.25)
+    await supabase.from('profiles').update({ gemmes: profil.gemmes + gain, serie: serie + 1, derniere_recompense: aujourdhui() }).eq('id', user.id)
+    charger()
+  }
+
+  async function lancerRoue() {
+    const { serie } = etatSerie()
+    if (serie < 7 || gainRoue !== null) return
+    const gain = 10 + Math.floor(Math.random() * 41)
+    sonRoue()
+    setAngle((a) => a + 1440 + Math.floor(Math.random() * 360))
+    setTimeout(async () => {
+      setGainRoue(gain)
+      son(988, 0.3, 'triangle', 0.16); son(1319, 0.5, 'triangle', 0.16, 0.2)
+      await supabase.from('profiles').update({ gemmes: profil.gemmes + gain, serie: 0, derniere_recompense: aujourdhui() }).eq('id', user.id)
+      charger()
+    }, 3300)
+  }
+
+  const rarete = (nom) => PAYS.find((p) => p.nom === nom)?.rarete
   async function proposer() {
     if (!ami || !offre || !demande) return
     if (rarete(offre) !== rarete(demande)) { alert('Il faut deux cartes de même rareté.'); return }
     await supabase.from('echanges').insert({ de_user: user.id, vers_user: ami, carte_offerte: offre, carte_demandee: demande })
     setOffre(''); setDemande(''); charger()
   }
-
-  async function ajouter(userId, pays, delta) {
-    const { data } = await supabase.from('cartes_possedees').select('*').eq('user_id', userId).eq('pays', pays).maybeSingle()
-    if (data) await supabase.from('cartes_possedees').update({ quantite: data.quantite + delta }).eq('id', data.id)
-    else if (delta > 0) await supabase.from('cartes_possedees').insert({ user_id: userId, pays, quantite: delta })
-  }
-
   async function repondre(e, accepte) {
-    if (!accepte) {
-      await supabase.from('echanges').update({ statut: 'refuse' }).eq('id', e.id)
-      charger(); return
-    }
+    if (!accepte) { await supabase.from('echanges').update({ statut: 'refuse' }).eq('id', e.id); charger(); return }
     const aCarte = cartes.find((c) => c.pays === e.carte_demandee && c.quantite > 0)
     if (!aCarte) { alert("Tu n'as pas la carte demandée."); return }
     await ajouter(user.id, e.carte_demandee, -1)
@@ -133,33 +237,40 @@ function Jeu({ user }) {
     charger()
   }
 
-  if (!profil) return <div className="page">Chargement...</div>
+  if (!profil) return <div className="page">{erreur ? 'Erreur : ' + erreur : 'Chargement...'}</div>
   const { n, reste } = paquetsActuels()
   const min = Math.floor(reste / 60000), sec = Math.floor((reste % 60000) / 1000)
   const nomAmi = (id) => amis.find((a) => a.id === id)?.pseudo || 'Moi'
-  const mesCartes = cartes.filter((c) => c.quantite > 0)
+  const poss = {}
+  cartes.forEach((c) => { if (c.quantite > 0) poss[c.pays] = c.quantite })
+  const mesCartes = PAYS.filter((p) => poss[p.nom])
+  const { serie, dispo } = etatSerie()
 
   return (
     <div className="page">
       <div className="barre">
-        <h2>{profil.pseudo}</h2>
-        <button className="second" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
+        <div><div className="marque">EXPLORIUM</div><div className="petit">{profil.pseudo}</div></div>
+        <div className="ligne">
+          <div className="gemmes">{'\u25C6'} {profil.gemmes}</div>
+          <button className="second" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
+        </div>
       </div>
       <div className="onglets">
-        <button className={onglet === 'paquets' ? '' : 'second'} onClick={() => setOnglet('paquets')}>Paquets</button>
-        <button className={onglet === 'collection' ? '' : 'second'} onClick={() => setOnglet('collection')}>Collection</button>
-        <button className={onglet === 'echanges' ? '' : 'second'} onClick={() => setOnglet('echanges')}>Échanges</button>
+        <button className={onglet === 'paquets' ? '' : 'second'} onClick={() => { sonClic(); setOnglet('paquets') }}>Paquets</button>
+        <button className={onglet === 'collection' ? '' : 'second'} onClick={() => { sonClic(); setOnglet('collection') }}>Classeur</button>
+        <button className={onglet === 'recompense' ? '' : 'second'} onClick={() => { sonClic(); setOnglet('recompense') }}>Récompense</button>
+        <button className={onglet === 'echanges' ? '' : 'second'} onClick={() => { sonClic(); setOnglet('echanges') }}>Échanges</button>
       </div>
 
       {onglet === 'paquets' && (
-        <div>
+        <div className="verre">
           <div className="paquets">
-            {Array.from({ length: MAX_PAQUETS }).map((_, i) => <div key={i} className={'paquet ' + (i < n ? 'plein' : '')} />)}
+            {Array.from({ length: MAX_PAQUETS }).map((_, i) => <div key={i} className={'dos ' + (i < n ? 'plein' : '')} />)}
           </div>
           <p className="petit">{n} paquets sur {MAX_PAQUETS}{n < MAX_PAQUETS ? ', le suivant dans ' + min + ' min ' + sec + ' s' : ''}</p>
-          <button disabled={n < 1} onClick={ouvrirPaquet}>Ouvrir un paquet</button>
-          <div className="grille" style={{ marginTop: 16 }}>
-            {tirage.map((p, i) => <Carte key={i} pays={p} />)}
+          <div className="ligne">
+            <button disabled={n < 1} onClick={ouvrirPaquet}>Ouvrir un paquet</button>
+            <button className="or" disabled={profil.gemmes < PRIX_PAQUET || n >= MAX_PAQUETS} onClick={acheterPaquet}>Acheter ({PRIX_PAQUET} {'\u25C6'})</button>
           </div>
         </div>
       )}
@@ -167,12 +278,43 @@ function Jeu({ user }) {
       {onglet === 'collection' && (
         <div>
           <p className="petit">{mesCartes.length} pays sur {PAYS.length}</p>
-          <div className="grille">
-            {mesCartes.map((c) => {
-              const p = PAYS.find((x) => x.nom === c.pays)
-              return p ? <div key={c.id}><Carte pays={p} /><div className="petit">x{c.quantite}</div></div> : null
-            })}
+          {ORDRE.map((id) => {
+            const r = RARETES.find((x) => x.id === id)
+            const liste = PAYS.filter((p) => p.rarete === id)
+            const eu = liste.filter((p) => poss[p.nom]).length
+            return (
+              <div key={id}>
+                <div className="classeur-titre" style={{ '--c': r.couleur === 'ultra' ? '#8e44ad' : r.couleur }}>
+                  <span className="pastille" />{r.nom}<span className="compte">{eu} / {liste.length}</span>
+                </div>
+                <div className="grille">
+                  {liste.map((p) => <Carte key={p.nom} pays={p} grise={!poss[p.nom]} onClick={() => poss[p.nom] && (sonClic(), setFiche(p))} />)}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {onglet === 'recompense' && (
+        <div className="verre centre">
+          <h2>Récompense quotidienne</h2>
+          <div className="jours">
+            {RECOMPENSES.map((g, i) => (
+              <div key={i} className={'jour ' + (i < serie % 7 || (serie >= 7 && !dispo) ? 'fait' : '') + (i === serie % 7 && dispo ? ' courant' : '')}>
+                Jour {i + 1}<b>{g} {'\u25C6'}</b>
+              </div>
+            ))}
           </div>
+          {serie < 7 && <button className="or" disabled={!dispo} onClick={recupererRecompense}>{dispo ? 'Récupérer ' + RECOMPENSES[serie % 7] + ' gemmes' : 'Reviens demain'}</button>}
+          {serie >= 7 && (
+            <div>
+              <p>Série de 7 jours terminée ! Lance la roue : de 10 à 50 gemmes.</p>
+              <div className="roue" style={{ transform: 'rotate(' + angle + 'deg)' }} />
+              {gainRoue === null ? <button className="or" onClick={lancerRoue}>Lancer la roue</button> : <h2>Tu gagnes {gainRoue} {'\u25C6'} !</h2>}
+            </div>
+          )}
+          <p className="petit">Si tu rates un jour, ta série repart de zéro.</p>
         </div>
       )}
 
@@ -189,7 +331,7 @@ function Jeu({ user }) {
             <div className="ligne">
               <select value={offre} onChange={(e) => setOffre(e.target.value)}>
                 <option value="">Je donne</option>
-                {mesCartes.map((c) => <option key={c.id} value={c.pays}>{c.pays}</option>)}
+                {mesCartes.map((p) => <option key={p.nom} value={p.nom}>{p.nom}</option>)}
               </select>
               <select value={demande} onChange={(e) => setDemande(e.target.value)}>
                 <option value="">Je veux</option>
@@ -212,6 +354,20 @@ function Jeu({ user }) {
           ))}
         </div>
       )}
+
+      {scene && (
+        <div className="scene" onClick={scene.etape === 'carte' ? suivante : undefined}>
+          {scene.etape === 'paquet' && (<div><div className="gros-paquet">{'\u2726'}</div><div className="flash" /></div>)}
+          {scene.etape === 'carte' && (
+            <div className="centre">
+              <Carte key={scene.i} pays={scene.cartes[scene.i]} grande nouveau />
+              <p className="petit">Carte {scene.i + 1} sur {scene.cartes.length}. Touche pour continuer</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {fiche && <Fiche pays={fiche} onFermer={() => setFiche(null)} />}
     </div>
   )
 }
