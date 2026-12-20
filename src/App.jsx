@@ -7,7 +7,16 @@ const RECHARGE_MS = 15 * 60 * 1000
 const PRIX_PAQUET = 50
 const RECOMPENSES = [5, 10, 15, 20, 25, 30, 35]
 const ORDRE = ['ultra', 'legendaire', 'mythique', 'epique', 'super_rare', 'rare']
-
+function Logo({ taille }) {
+  return (
+    <svg viewBox="0 0 100 100" width={taille} height={taille}>
+      <circle cx="50" cy="52" r="26" fill="rgba(109,124,255,0.2)" stroke="#8fa0ff" strokeWidth="3" />
+      <path d="M24 52H76M50 26C38 40 38 64 50 78M50 26C62 40 62 64 50 78" fill="none" stroke="#8fa0ff" strokeWidth="2" />
+      <ellipse cx="50" cy="52" rx="44" ry="13" fill="none" stroke="#c58bff" strokeWidth="3" transform="rotate(-24 50 52)" />
+      <path d="M80 18L83 27L92 28L85 34L87 43L80 38L73 43L75 34L68 28L77 27Z" fill="#f7c948" />
+    </svg>
+  )
+}
 let audioCtx = null
 function son(freq, duree, type = 'sine', volume = 0.15, delai = 0) {
   try {
@@ -123,6 +132,7 @@ function Jeu({ user }) {
   const [fiche, setFiche] = useState(null)
   const [angle, setAngle] = useState(0)
   const [gainRoue, setGainRoue] = useState(null)
+  const [file, setFile] = useState(0)
   const cartesRef = useRef([])
 
   useEffect(() => { const t = setInterval(() => setMaintenant(Date.now()), 1000); return () => clearInterval(t) }, [])
@@ -157,12 +167,14 @@ function Jeu({ user }) {
     else if (delta > 0) await supabase.from('cartes_possedees').insert({ user_id: userId, pays: nomPays, quantite: delta })
   }
 
-  async function ouvrirPaquet() {
+  async function ouvrirPaquet(nombre = 1) {
     const { n } = paquetsActuels()
-    if (n < 1) return
-    const sortis = [tirerCarte(), tirerCarte(), tirerCarte()]
+    const k = Math.min(nombre, n)
+    if (k < 1) return
+    const sortis = []
+    for (let i = 0; i < k * 3; i++) sortis.push(tirerCarte())
     for (const p of sortis) await ajouter(user.id, p.nom, 1)
-    await supabase.from('profiles').update({ paquets: n - 1, derniere_recharge: new Date().toISOString() }).eq('id', user.id)
+    await supabase.from('profiles').update({ paquets: n - k, derniere_recharge: new Date().toISOString() }).eq('id', user.id)
     sonOuverture()
     setScene({ etape: 'paquet', cartes: sortis, i: 0 })
     setTimeout(() => { setScene((s) => (s ? { ...s, etape: 'carte' } : s)); sonRevele(sortis[0].rarete) }, 1700)
