@@ -1,0 +1,26 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #0f1220; color: #f2f2f7; }
+.page { max-width: 760px; margin: 0 auto; padding: 16px; }
+h1, h2 { margin: 8px 0 12px; }
+input { width: 100%; padding: 12px; margin: 6px 0; border-radius: 8px; border: 1px solid #3a3f5c; background: #1a1e33; color: #f2f2f7; font-size: 16px; }
+button { padding: 12px 18px; border-radius: 8px; border: none; background: #4c6ef5; color: white; font-size: 16px; cursor: pointer; }
+button.second { background: #2a2f4a; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.barre { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.onglets { display: flex; gap: 8px; margin-bottom: 16px; }
+.paquets { display: flex; gap: 8px; margin: 12px 0; }
+.paquet { width: 48px; height: 64px; border-radius: 8px; border: 2px solid #3a3f5c; }
+.paquet.plein { border-color: #4c6ef5; background: rgba(76, 110, 245, 0.2); }
+.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.carte { border-radius: 12px; border: 3px solid var(--c); padding: 10px; background: #1a1e33; text-align: center; position: relative; overflow: hidden; }
+.carte img { width: 64px; border-radius: 4px; }
+.carte .nom { font-weight: 600; margin: 6px 0 2px; }
+.carte .rar { font-size: 12px; opacity: 0.8; }
+.carte.ultra { border-image: linear-gradient(135deg, #8e44ad, #3498db, #ffffff, #8e44ad) 1; }
+.carte.ultra::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.35) 50%, transparent 70%); animation: brille 2.5s infinite; pointer-events: none; }
+.carte.legendaire::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,0.18) 50%, transparent 60%); animation: brille 3.5s infinite; pointer-events: none; }
+@keyframes brille { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.ligne { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.boite { background: #1a1e33; border-radius: 12px; padding: 12px; margin: 12px 0; }
+.petit { font-size: 13px; opacity: 0.75; }
+select { padding: 10px; border-radius: 8px; background: #1a1e33; color: #f2f2f7; border: 1px solid #3a3f5c; font-size: 15px; }
