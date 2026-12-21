@@ -259,29 +259,40 @@ function Jeu({ user }) {
   const { serie, dispo } = etatSerie()
 
   return (
-    <div className="page">
-      <div className="barre">
-        <div><div className="marque">EXPLORIUM</div><div className="petit">{profil.pseudo}</div></div>
-        <div className="ligne">
-          <div className="gemmes">{'\u25C6'} {profil.gemmes}</div>
-          <button className="second" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
+       <div className="page">
+      <div className="entete">
+        <div className="entete-gauche">
+          <div className="logo-bloc"><Logo taille={44} /><div className="marque">EXPLORIUM</div></div>
+          <div className="menu">
+            <button className={onglet === 'paquets' ? 'actif' : ''} onClick={() => { sonClic(); setOnglet('paquets') }}>Paquets</button>
+            <button className={onglet === 'collection' ? 'actif' : ''} onClick={() => { sonClic(); setOnglet('collection') }}>Classeur</button>
+            <button className={onglet === 'recompense' ? 'actif' : ''} onClick={() => { sonClic(); setOnglet('recompense') }}>Récompense</button>
+            <button className={onglet === 'echanges' ? 'actif' : ''} onClick={() => { sonClic(); setOnglet('echanges') }}>Échanges</button>
+          </div>
         </div>
-      </div>
-      <div className="onglets">
-        <button className={onglet === 'paquets' ? '' : 'second'} onClick={() => { sonClic(); setOnglet('paquets') }}>Paquets</button>
-        <button className={onglet === 'collection' ? '' : 'second'} onClick={() => { sonClic(); setOnglet('collection') }}>Classeur</button>
-        <button className={onglet === 'recompense' ? '' : 'second'} onClick={() => { sonClic(); setOnglet('recompense') }}>Récompense</button>
-        <button className={onglet === 'echanges' ? '' : 'second'} onClick={() => { sonClic(); setOnglet('echanges') }}>Échanges</button>
-      </div>
+        <div className="entete-droite">
+          <div className="pastille-info">{n < MAX_PAQUETS ? 'Prochain paquet ' + min + ':' + String(sec).padStart(2, '0') : 'Stock plein'}</div>
+          <div className="pastille-info gemme">{'\u25C6'} {profil.gemmes}</div>
+          <button className="second" onClick={() => supabase.auth.signOut()}>{profil.pseudo}</button>
+        </div>
 
-      {onglet === 'paquets' && (
-        <div className="verre">
-          <div className="paquets">
+           {onglet === 'paquets' && (
+        <div className="scene-paquets">
+          <div className="halo">
+            <div className="grand-paquet">
+              <Logo taille={120} />
+              <div className="nom-paquet">EXPLORIUM</div>
+              <div className="trait" />
+              <div className="collection">Collection Pays</div>
+            </div>
+          </div>
+          <div className="stock">
             {Array.from({ length: MAX_PAQUETS }).map((_, i) => <div key={i} className={'dos ' + (i < n ? 'plein' : '')} />)}
           </div>
-          <p className="petit">{n} paquets sur {MAX_PAQUETS}{n < MAX_PAQUETS ? ', le suivant dans ' + min + ' min ' + sec + ' s' : ''}</p>
-          <div className="ligne">
-            <button disabled={n < 1} onClick={ouvrirPaquet}>Ouvrir un paquet</button>
+          <div className="compteur-paquet">{n} paquet{n > 1 ? 's' : ''} sur {MAX_PAQUETS}{n < MAX_PAQUETS ? ', le suivant dans ' + min + ' min ' + sec + ' s' : ''}</div>
+          <div className="boutons-ouvrir">
+            <button disabled={n < 1} onClick={() => ouvrirPaquet(1)}>Ouvrir x1</button>
+            <button disabled={n < 5} onClick={() => ouvrirPaquet(5)}>Ouvrir x5</button>
             <button className="or" disabled={profil.gemmes < PRIX_PAQUET || n >= MAX_PAQUETS} onClick={acheterPaquet}>Acheter ({PRIX_PAQUET} {'\u25C6'})</button>
           </div>
         </div>
