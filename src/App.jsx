@@ -411,5 +411,3 @@ export default function App() {
   if (!pret) return <div className="page">Chargement...</div>
   return session ? <Jeu user={session.user} /> : <Connexion />
 }
-  return session ? <Jeu user={session.user} /> : <Connexion />
-}
