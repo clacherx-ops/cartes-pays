@@ -7,6 +7,7 @@ const RECHARGE_MS = 15 * 60 * 1000
 const PRIX_PAQUET = 50
 const RECOMPENSES = [5, 10, 15, 20, 25, 30, 35]
 const ORDRE = ['ultra', 'legendaire', 'mythique', 'epique', 'super_rare', 'rare']
+
 function Logo({ taille }) {
   return (
     <svg viewBox="0 0 100 100" width={taille} height={taille}>
@@ -17,6 +18,7 @@ function Logo({ taille }) {
     </svg>
   )
 }
+
 let audioCtx = null
 function son(freq, duree, type = 'sine', volume = 0.15, delai = 0) {
   try {
@@ -102,6 +104,7 @@ function Connexion() {
   }
   return (
     <div className="page connexion">
+      <div className="logo-centre"><Logo taille={90} /></div>
       <div className="logo">EXPLORIUM</div>
       <div className="sous-logo">Collectionne tous les pays du monde</div>
       <div className="verre">
@@ -132,7 +135,6 @@ function Jeu({ user }) {
   const [fiche, setFiche] = useState(null)
   const [angle, setAngle] = useState(0)
   const [gainRoue, setGainRoue] = useState(null)
-  const [file, setFile] = useState(0)
   const cartesRef = useRef([])
 
   useEffect(() => { const t = setInterval(() => setMaintenant(Date.now()), 1000); return () => clearInterval(t) }, [])
@@ -193,8 +195,10 @@ function Jeu({ user }) {
 
   async function acheterPaquet() {
     if (profil.gemmes < PRIX_PAQUET) return
+    const { n } = paquetsActuels()
+    if (n >= MAX_PAQUETS) return
     sonClic()
-    await supabase.from('profiles').update({ gemmes: profil.gemmes - PRIX_PAQUET, paquets: Math.min(MAX_PAQUETS, paquetsActuels().n) + 1 > MAX_PAQUETS ? paquetsActuels().n : paquetsActuels().n + 1, derniere_recharge: profil.derniere_recharge }).eq('id', user.id)
+    await supabase.from('profiles').update({ gemmes: profil.gemmes - PRIX_PAQUET, paquets: n + 1, derniere_recharge: new Date().toISOString() }).eq('id', user.id)
     charger()
   }
 
@@ -259,7 +263,7 @@ function Jeu({ user }) {
   const { serie, dispo } = etatSerie()
 
   return (
-       <div className="page">
+    <div className="page">
       <div className="entete">
         <div className="entete-gauche">
           <div className="logo-bloc"><Logo taille={44} /><div className="marque">EXPLORIUM</div></div>
@@ -275,8 +279,9 @@ function Jeu({ user }) {
           <div className="pastille-info gemme">{'\u25C6'} {profil.gemmes}</div>
           <button className="second" onClick={() => supabase.auth.signOut()}>{profil.pseudo}</button>
         </div>
+      </div>
 
-           {onglet === 'paquets' && (
+      {onglet === 'paquets' && (
         <div className="scene-paquets">
           <div className="halo">
             <div className="grand-paquet">
@@ -404,5 +409,7 @@ export default function App() {
     return () => data.subscription.unsubscribe()
   }, [])
   if (!pret) return <div className="page">Chargement...</div>
+  return session ? <Jeu user={session.user} /> : <Connexion />
+}
   return session ? <Jeu user={session.user} /> : <Connexion />
 }
