@@ -3,7 +3,7 @@ export const RARETES = [
   { id: 'super_rare', nom: 'Super rare', poids: 23.75, couleur: '#3498db' },
   { id: 'epique', nom: 'Épique', poids: 9.13, couleur: '#9b59b6' },
   { id: 'mythique', nom: 'Mythique', poids: 3.51, couleur: '#e74c3c' },
-  { id: 'legendaire', nom: 'Légendaire', poids: 1.35, couleur: '#f1c40f' },
+  { id: 'legendaire', nom: 'Légendaire', poids: 2.0, couleur: '#f1c40f' },
   { id: 'ultra', nom: 'Ultra légendaire', poids: 0.52, couleur: 'ultra' }
 ]
 
