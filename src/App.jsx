@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 import { PAYS, RARETES, tirerCarte } from './pays.js'
+import { chargerInfos, courte } from './infos.js'
 
 const MAX_PAQUETS = 5
 const RECHARGE_MS = 10 * 60 * 1000
@@ -48,7 +49,13 @@ function sonRoue() { for (let i = 0; i < 14; i++) son(300 + i * 25, 0.08, 'squar
 function Carte({ pays, grise, onClick, grande, nouveau }) {
   const r = RARETES.find((x) => x.id === pays.rarete)
   const style = { '--c': r.couleur === 'ultra' ? '#8e44ad' : r.couleur }
-  const fond = 'https://picsum.photos/seed/' + pays.code + '/400/220'
+  const [infos, setInfos] = useState(null)
+  useEffect(() => {
+    let vivant = true
+    chargerInfos(pays).then((i) => { if (vivant) setInfos(i) })
+    return () => { vivant = false }
+  }, [pays.code])
+  const fond = infos && infos.photo ? infos.photo : 'https://picsum.photos/seed/' + pays.code + '/400/260'
   return (
     <div className={'carte ' + pays.rarete + (grise ? ' grise' : '') + (grande ? ' carte-grande' : '') + (nouveau ? ' entree' : '')} style={style} onClick={onClick}>
       <div className="haut">
@@ -56,30 +63,28 @@ function Carte({ pays, grise, onClick, grande, nouveau }) {
         <img className="drapeau" src={'https://flagcdn.com/w80/' + pays.code + '.png'} alt="" />
       </div>
       <div className="image" style={{ backgroundImage: 'url(' + fond + ')' }} />
+      <div className="description">{infos ? courte(infos.description) : '...'}</div>
       <div className="bas">{r.nom}</div>
     </div>
   )
 }
 
 function Fiche({ pays, onFermer }) {
-  const [info, setInfo] = useState(null)
-  useEffect(() => {
-    fetch('https://restcountries.com/v3.1/alpha/' + pays.code + '?fields=capital,population,area,region,subregion,languages,currencies')
-      .then((r) => r.json()).then((d) => setInfo(Array.isArray(d) ? d[0] : d)).catch(() => setInfo({}))
-  }, [pays.code])
-  const fmt = (n) => (n || n === 0 ? Number(n).toLocaleString('fr-FR') : 'inconnu')
-  const liste = (o) => (o ? Object.values(o).map((x) => x.name || x).join(', ') : 'inconnu')
+  const [infos, setInfos] = useState(null)
+  useEffect(() => { chargerInfos(pays).then(setInfos) }, [pays.code])
+  const nombre = (n) => (n != null ? Number(n).toLocaleString('fr-FR') : 'inconnu')
   return (
     <div className="fiche" onClick={onFermer}>
       <div className="contenu" onClick={(e) => e.stopPropagation()}>
         <Carte pays={pays} grande />
         <div className="infos">
-          <div className="info"><b>Capitale</b>{info ? (info.capital || ['inconnue'])[0] : '...'}</div>
-          <div className="info"><b>Habitants</b>{info ? fmt(info.population) : '...'}</div>
-          <div className="info"><b>Superficie</b>{info ? fmt(info.area) + ' km2' : '...'}</div>
-          <div className="info"><b>Région</b>{info ? (info.subregion || info.region || 'inconnue') : '...'}</div>
-          <div className="info"><b>Langues</b>{info ? liste(info.languages) : '...'}</div>
-          <div className="info"><b>Monnaie</b>{info ? liste(info.currencies) : '...'}</div>
+          <div className="info large"><b>Description</b>{infos ? (infos.description || 'inconnue') : '...'}</div>
+          <div className="info"><b>Capitale</b>{infos ? (infos.capitale || 'inconnue') : '...'}</div>
+          <div className="info"><b>Habitants</b>{infos ? nombre(infos.habitants) : '...'}</div>
+          <div className="info"><b>Superficie</b>{infos ? (infos.superficie != null ? nombre(infos.superficie) + ' km2' : 'inconnue') : '...'}</div>
+          <div className="info"><b>Région</b>{infos ? (infos.region || 'inconnue') : '...'}</div>
+          <div className="info"><b>Langues</b>{infos ? (infos.langues || 'inconnues') : '...'}</div>
+          <div className="info"><b>Monnaie</b>{infos ? (infos.monnaie || 'inconnue') : '...'}</div>
         </div>
         <p className="centre"><button className="second" onClick={onFermer}>Fermer</button></p>
       </div>
@@ -104,7 +109,7 @@ function Connexion() {
   }
   return (
     <div className="page connexion">
-      <div className="logo-centre"><Logo taille={90} /></div>
+      <div className="logo-centre" style={{ textAlign: 'center', marginTop: 30 }}><Logo taille={90} /></div>
       <div className="logo">EXPLORIUM</div>
       <div className="sous-logo">Collectionne tous les pays du monde</div>
       <div className="verre">
@@ -125,17 +130,17 @@ function Jeu({ user }) {
   const [cartes, setCartes] = useState([])
   const [onglet, setOnglet] = useState('paquets')
   const [maintenant, setMaintenant] = useState(Date.now())
-  const [amis, setAmis] = useState([])
-  const [echanges, setEchanges] = useState([])
-  const [ami, setAmi] = useState('')
-  const [offre, setOffre] = useState('')
-  const [demande, setDemande] = useState('')
   const [erreur, setErreur] = useState('')
   const [scene, setScene] = useState(null)
   const [fiche, setFiche] = useState(null)
   const [angle, setAngle] = useState(0)
   const [gainRoue, setGainRoue] = useState(null)
-  const cartesRef = useRef([])
+  const [joueurs, setJoueurs] = useState([])
+  const [toutesCartes, setToutesCartes] = useState([])
+  const [mesAmis, setMesAmis] = useState([])
+  const [pseudoAmi, setPseudoAmi] = useState('')
+  const [msgAmi, setMsgAmi] = useState('')
+  const [voirAmi, setVoirAmi] = useState(null)
 
   useEffect(() => { const t = setInterval(() => setMaintenant(Date.now()), 1000); return () => clearInterval(t) }, [])
 
@@ -148,9 +153,10 @@ function Jeu({ user }) {
       p = cree
     }
     const { data: c } = await supabase.from('cartes_possedees').select('*').eq('user_id', user.id)
-    const { data: a } = await supabase.from('profiles').select('id,pseudo').neq('id', user.id)
-    const { data: e } = await supabase.from('echanges').select('*').order('cree_le', { ascending: false })
-    setProfil(p); setCartes(c || []); cartesRef.current = c || []; setAmis(a || []); setEchanges(e || [])
+    const { data: j } = await supabase.from('profiles').select('id,pseudo')
+    const { data: tc } = await supabase.from('cartes_possedees').select('user_id,pays,quantite')
+    const { data: am } = await supabase.from('amis').select('ami_id').eq('user_id', user.id)
+    setProfil(p); setCartes(c || []); setJoueurs(j || []); setToutesCartes(tc || []); setMesAmis((am || []).map((x) => x.ami_id))
   }
   useEffect(() => { charger() }, [])
 
@@ -215,8 +221,7 @@ function Jeu({ user }) {
   async function recupererRecompense() {
     const { serie, dispo } = etatSerie()
     if (!dispo) return
-    const jour = serie % 7
-    const gain = RECOMPENSES[jour]
+    const gain = RECOMPENSES[serie % 7]
     sonClic(); son(880, 0.3, 'triangle', 0.15, 0.1); son(1175, 0.4, 'triangle', 0.15, 0.25)
     await supabase.from('profiles').update({ gemmes: profil.gemmes + gain, serie: serie + 1, derniere_recompense: aujourdhui() }).eq('id', user.id)
     charger()
@@ -236,31 +241,64 @@ function Jeu({ user }) {
     }, 3300)
   }
 
-  const rarete = (nom) => PAYS.find((p) => p.nom === nom)?.rarete
-  async function proposer() {
-    if (!ami || !offre || !demande) return
-    if (rarete(offre) !== rarete(demande)) { alert('Il faut deux cartes de même rareté.'); return }
-    await supabase.from('echanges').insert({ de_user: user.id, vers_user: ami, carte_offerte: offre, carte_demandee: demande })
-    setOffre(''); setDemande(''); charger()
+  async function ajouterAmi() {
+    setMsgAmi('')
+    const cible = joueurs.find((j) => j.pseudo.toLowerCase() === pseudoAmi.trim().toLowerCase())
+    if (!cible) { setMsgAmi('Aucun joueur avec ce pseudo.'); return }
+    if (cible.id === user.id) { setMsgAmi("C'est toi !"); return }
+    if (mesAmis.includes(cible.id)) { setMsgAmi('Déjà dans ta liste.'); return }
+    const { error } = await supabase.from('amis').insert({ user_id: user.id, ami_id: cible.id })
+    if (error) { setMsgAmi(error.message); return }
+    setPseudoAmi(''); setMsgAmi('Ami ajouté !'); charger()
   }
-  async function repondre(e, accepte) {
-    if (!accepte) { await supabase.from('echanges').update({ statut: 'refuse' }).eq('id', e.id); charger(); return }
-    const aCarte = cartes.find((c) => c.pays === e.carte_demandee && c.quantite > 0)
-    if (!aCarte) { alert("Tu n'as pas la carte demandée."); return }
-    await ajouter(user.id, e.carte_demandee, -1)
-    await ajouter(user.id, e.carte_offerte, 1)
-    await supabase.from('echanges').update({ statut: 'accepte' }).eq('id', e.id)
+  async function retirerAmi(id) {
+    await supabase.from('amis').delete().eq('user_id', user.id).eq('ami_id', id)
     charger()
   }
 
   if (!profil) return <div className="page">{erreur ? 'Erreur : ' + erreur : 'Chargement...'}</div>
   const { n, reste } = paquetsActuels()
   const min = Math.floor(reste / 60000), sec = Math.floor((reste % 60000) / 1000)
-  const nomAmi = (id) => amis.find((a) => a.id === id)?.pseudo || 'Moi'
   const poss = {}
   cartes.forEach((c) => { if (c.quantite > 0) poss[c.pays] = c.quantite })
   const mesCartes = PAYS.filter((p) => poss[p.nom])
   const { serie, dispo } = etatSerie()
+  const pseudoDe = (id) => (joueurs.find((j) => j.id === id) || {}).pseudo || 'Joueur'
+
+  const scores = joueurs.map((j) => {
+    const noms = new Set(toutesCartes.filter((c) => c.user_id === j.id && c.quantite > 0).map((c) => c.pays))
+    return { id: j.id, pseudo: j.pseudo, score: noms.size }
+  }).sort((a, b) => b.score - a.score)
+
+  const cartesDe = (id) => {
+    const m = {}
+    toutesCartes.filter((c) => c.user_id === id && c.quantite > 0).forEach((c) => { m[c.pays] = c.quantite })
+    return m
+  }
+
+  const pourcent = Math.round((mesCartes.length / PAYS.length) * 100)
+
+  function Classeur({ possedees, cliquable }) {
+    return (
+      <div>
+        {ORDRE.map((id) => {
+          const r = RARETES.find((x) => x.id === id)
+          const liste = PAYS.filter((p) => p.rarete === id)
+          const eu = liste.filter((p) => possedees[p.nom]).length
+          return (
+            <div key={id}>
+              <div className="classeur-titre" style={{ '--c': r.couleur === 'ultra' ? '#8e44ad' : r.couleur }}>
+                <span className="pastille" />{r.nom}<span className="compte">{eu} / {liste.length}</span>
+              </div>
+              <div className="grille">
+                {liste.map((p) => <Carte key={p.nom} pays={p} grise={!possedees[p.nom]} onClick={() => possedees[p.nom] && cliquable && (sonClic(), setFiche(p))} />)}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
 
   return (
     <div className="page">
@@ -268,10 +306,9 @@ function Jeu({ user }) {
         <div className="entete-gauche">
           <div className="logo-bloc"><Logo taille={44} /><div className="marque">EXPLORIUM</div></div>
           <div className="menu">
-            <button className={onglet === 'paquets' ? 'actif' : ''} onClick={() => { sonClic(); setOnglet('paquets') }}>Paquets</button>
-            <button className={onglet === 'collection' ? 'actif' : ''} onClick={() => { sonClic(); setOnglet('collection') }}>Classeur</button>
-            <button className={onglet === 'recompense' ? 'actif' : ''} onClick={() => { sonClic(); setOnglet('recompense') }}>Récompense</button>
-            <button className={onglet === 'echanges' ? 'actif' : ''} onClick={() => { sonClic(); setOnglet('echanges') }}>Échanges</button>
+            {[['paquets', 'Paquets'], ['collection', 'Classeur'], ['recompense', 'Récompense'], ['classement', 'Classement'], ['amis', 'Amis']].map(([id, nom]) => (
+              <button key={id} className={onglet === id ? 'actif' : ''} onClick={() => { sonClic(); setOnglet(id); setVoirAmi(null) }}>{nom}</button>
+            ))}
           </div>
         </div>
         <div className="entete-droite">
@@ -282,23 +319,41 @@ function Jeu({ user }) {
       </div>
 
       {onglet === 'paquets' && (
-        <div className="scene-paquets">
-          <div className="halo">
-            <div className="grand-paquet">
-              <Logo taille={120} />
-              <div className="nom-paquet">EXPLORIUM</div>
-              <div className="trait" />
-              <div className="collection">Collection Pays</div>
+        <div className="mise-en-page">
+          <div className="scene-paquets">
+            <div className="halo">
+              <div className="grand-paquet">
+                <Logo taille={120} />
+                <div className="nom-paquet">EXPLORIUM</div>
+                <div className="trait" />
+                <div className="collection">Collection Pays</div>
+              </div>
+            </div>
+            <div className="stock">
+              {Array.from({ length: MAX_PAQUETS }).map((_, i) => <div key={i} className={'dos ' + (i < n ? 'plein' : '')} />)}
+            </div>
+            <div className="compteur-paquet">{n} paquet{n > 1 ? 's' : ''} sur {MAX_PAQUETS}{n < MAX_PAQUETS ? ', le suivant dans ' + min + ' min ' + sec + ' s' : ''}</div>
+            <div className="boutons-ouvrir">
+              <button disabled={n < 1} onClick={() => ouvrirPaquet(1)}>Ouvrir x1</button>
+              <button disabled={n < 5} onClick={() => ouvrirPaquet(5)}>Ouvrir x5</button>
+              <button className="or" disabled={profil.gemmes < PRIX_PAQUET || n >= MAX_PAQUETS} onClick={acheterPaquet}>Acheter ({PRIX_PAQUET} {'\u25C6'})</button>
             </div>
           </div>
-          <div className="stock">
-            {Array.from({ length: MAX_PAQUETS }).map((_, i) => <div key={i} className={'dos ' + (i < n ? 'plein' : '')} />)}
-          </div>
-          <div className="compteur-paquet">{n} paquet{n > 1 ? 's' : ''} sur {MAX_PAQUETS}{n < MAX_PAQUETS ? ', le suivant dans ' + min + ' min ' + sec + ' s' : ''}</div>
-          <div className="boutons-ouvrir">
-            <button disabled={n < 1} onClick={() => ouvrirPaquet(1)}>Ouvrir x1</button>
-            <button disabled={n < 5} onClick={() => ouvrirPaquet(5)}>Ouvrir x5</button>
-            <button className="or" disabled={profil.gemmes < PRIX_PAQUET || n >= MAX_PAQUETS} onClick={acheterPaquet}>Acheter ({PRIX_PAQUET} {'\u25C6'})</button>
+          <div className="panneau">
+            <h3>COLLECTION PAYS</h3>
+            <div className="petit">TA COLLECTION</div>
+            <div className="gros">{mesCartes.length} <span className="petit">/ {PAYS.length}</span></div>
+            <div className="barre-fond"><div className="barre-remplie" style={{ width: pourcent + '%' }} /></div>
+            {ORDRE.map((id) => {
+              const r = RARETES.find((x) => x.id === id)
+              const total = PAYS.filter((p) => p.rarete === id).length
+              const eu = PAYS.filter((p) => p.rarete === id && poss[p.nom]).length
+              return (
+                <div className="rang-ligne" key={id} style={{ '--c': r.couleur === 'ultra' ? '#8e44ad' : r.couleur }}>
+                  <span className="pastille-rar" />{r.nom}<span className="valeur">{eu} / {total} · {r.poids} %</span>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}
@@ -306,21 +361,7 @@ function Jeu({ user }) {
       {onglet === 'collection' && (
         <div>
           <p className="petit">{mesCartes.length} pays sur {PAYS.length}</p>
-          {ORDRE.map((id) => {
-            const r = RARETES.find((x) => x.id === id)
-            const liste = PAYS.filter((p) => p.rarete === id)
-            const eu = liste.filter((p) => poss[p.nom]).length
-            return (
-              <div key={id}>
-                <div className="classeur-titre" style={{ '--c': r.couleur === 'ultra' ? '#8e44ad' : r.couleur }}>
-                  <span className="pastille" />{r.nom}<span className="compte">{eu} / {liste.length}</span>
-                </div>
-                <div className="grille">
-                  {liste.map((p) => <Carte key={p.nom} pays={p} grise={!poss[p.nom]} onClick={() => poss[p.nom] && (sonClic(), setFiche(p))} />)}
-                </div>
-              </div>
-            )
-          })}
+          <Classeur possedees={poss} cliquable />
         </div>
       )}
 
@@ -346,40 +387,53 @@ function Jeu({ user }) {
         </div>
       )}
 
-      {onglet === 'echanges' && (
-        <div>
-          <div className="boite">
-            <strong>Proposer un échange</strong>
-            <div className="ligne">
-              <select value={ami} onChange={(e) => setAmi(e.target.value)}>
-                <option value="">Choisir un ami</option>
-                {amis.map((a) => <option key={a.id} value={a.id}>{a.pseudo}</option>)}
-              </select>
-            </div>
-            <div className="ligne">
-              <select value={offre} onChange={(e) => setOffre(e.target.value)}>
-                <option value="">Je donne</option>
-                {mesCartes.map((p) => <option key={p.nom} value={p.nom}>{p.nom}</option>)}
-              </select>
-              <select value={demande} onChange={(e) => setDemande(e.target.value)}>
-                <option value="">Je veux</option>
-                {PAYS.map((p) => <option key={p.nom} value={p.nom}>{p.nom}</option>)}
-              </select>
-            </div>
-            <button onClick={proposer}>Proposer</button>
-          </div>
-          {echanges.map((e) => (
-            <div className="boite" key={e.id}>
-              <div>{nomAmi(e.de_user)} propose {e.carte_offerte} contre {e.carte_demandee}</div>
-              <div className="petit">{e.statut}</div>
-              {e.vers_user === user.id && e.statut === 'en_attente' && (
-                <div className="ligne">
-                  <button onClick={() => repondre(e, true)}>Accepter</button>
-                  <button className="second" onClick={() => repondre(e, false)}>Refuser</button>
-                </div>
-              )}
+      {onglet === 'classement' && (
+        <div className="liste-joueurs">
+          <h2>Classement mondial</h2>
+          <p className="petit">Classé par nombre de pays différents collectionnés.</p>
+          {scores.map((s, i) => (
+            <div className="joueur" key={s.id}>
+              <div className="rang">{i + 1}</div>
+              <div className="pseudo">{s.pseudo}{s.id === user.id ? ' (toi)' : ''}</div>
+              <div className="score">{s.score} / {PAYS.length}</div>
             </div>
           ))}
+        </div>
+      )}
+
+      {onglet === 'amis' && !voirAmi && (
+        <div className="liste-joueurs">
+          <h2>Mes amis</h2>
+          <div className="boite">
+            <strong>Ajouter un ami</strong>
+            <div className="ligne">
+              <input placeholder="Pseudo de ton ami" value={pseudoAmi} onChange={(e) => setPseudoAmi(e.target.value)} />
+              <button onClick={ajouterAmi}>Ajouter</button>
+            </div>
+            <p className="petit">{msgAmi}</p>
+          </div>
+          {mesAmis.length === 0 && <p className="petit">Tu n'as pas encore d'amis. Ajoute-en avec leur pseudo.</p>}
+          {mesAmis.map((id) => {
+            const s = scores.find((x) => x.id === id)
+            return (
+              <div className="joueur" key={id}>
+                <div className="pseudo">{pseudoDe(id)}</div>
+                <div className="score">{s ? s.score : 0} / {PAYS.length}</div>
+                <button onClick={() => setVoirAmi(id)}>Voir ses cartes</button>
+                <button className="second" onClick={() => retirerAmi(id)}>Retirer</button>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {onglet === 'amis' && voirAmi && (
+        <div>
+          <div className="ligne">
+            <button className="second" onClick={() => setVoirAmi(null)}>Retour</button>
+            <h2>Cartes de {pseudoDe(voirAmi)}</h2>
+          </div>
+          <Classeur possedees={cartesDe(voirAmi)} cliquable />
         </div>
       )}
 
