@@ -4,7 +4,7 @@ import { PAYS, RARETES, tirerCarte } from './pays.js'
 import { chargerInfos, courte } from './infos.js'
 
 const MAX_PAQUETS = 5
-const RECHARGE_MS = 10 * 60 * 1000
+const RECHARGE_MS = 1 * 60 * 1000
 const PRIX_PAQUET = 50
 const RECOMPENSES = [5, 10, 15, 20, 25, 30, 35]
 const ORDRE = ['ultra', 'legendaire', 'mythique', 'epique', 'super_rare', 'rare']
