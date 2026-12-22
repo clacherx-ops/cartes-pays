@@ -94,3 +94,33 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .boutons-ouvrir { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; justify-content: center; width: 100%; max-width: 520px; }
 .boutons-ouvrir button { flex: 1; min-width: 150px; padding: 16px 20px; font-size: 17px; letter-spacing: 1px; text-transform: uppercase; font-weight: 800; }
 .stock { display: flex; gap: 8px; }
+.carte { padding: 8px; border-radius: 14px; border: 3px solid var(--c); background: linear-gradient(160deg, #10162f, #070a1c); box-shadow: 0 10px 28px rgba(0,0,0,0.55), 0 0 18px var(--c), inset 0 0 0 2px rgba(255,255,255,0.08); }
+.carte::before { content: ''; position: absolute; inset: 4px; border-radius: 11px; border: 1px solid var(--c); opacity: 0.55; pointer-events: none; }
+.carte .haut { margin-bottom: 6px; padding: 2px 4px; }
+.carte .nom { text-transform: uppercase; letter-spacing: 1px; font-size: 12px; }
+.carte .image { height: 130px; border-radius: 10px; border: 2px solid var(--c); background-size: cover; background-position: center; box-shadow: inset 0 0 14px rgba(0,0,0,0.5); }
+.carte .description { margin-top: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(0,0,0,0.45); font-size: 10.5px; line-height: 1.35; color: #dfe3ff; text-align: center; min-height: 44px; }
+.carte .bas { margin-top: 6px; padding: 4px 0; border-radius: 6px; background: rgba(255,255,255,0.06); }
+.carte-grande { width: 280px; }
+.carte-grande .image { height: 190px; }
+.carte-grande .nom { font-size: 15px; }
+.carte-grande .description { font-size: 12px; min-height: 56px; }
+.fiche .contenu { max-width: 440px; }
+.fiche .carte-grande { margin: 0 auto; }
+.fiche .infos { grid-template-columns: 1fr 1fr; }
+.fiche .info.large { grid-column: 1 / -1; }
+.mise-en-page { display: grid; grid-template-columns: 1fr 300px; gap: 20px; align-items: start; }
+@media (max-width: 860px) { .mise-en-page { grid-template-columns: 1fr; } }
+.panneau { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 16px; }
+.panneau h3 { margin: 0 0 10px; font-family: 'Cinzel', serif; letter-spacing: 2px; font-size: 16px; }
+.panneau .gros { font-size: 34px; font-weight: 800; }
+.barre-fond { height: 8px; border-radius: 99px; background: rgba(255,255,255,0.1); overflow: hidden; margin: 6px 0 12px; }
+.barre-remplie { height: 100%; background: linear-gradient(90deg, #6d7cff, #c58bff); }
+.rang-ligne { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.rang-ligne .pastille-rar { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.rang-ligne .valeur { margin-left: auto; color: var(--doux); }
+.liste-joueurs .joueur { display: flex; align-items: center; gap: 12px; padding: 12px; margin: 8px 0; border-radius: 12px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); }
+.joueur .rang { width: 34px; font-family: 'Cinzel', serif; font-weight: 800; font-size: 18px; color: #f7c948; }
+.joueur .pseudo { font-weight: 800; }
+.joueur .score { margin-left: auto; font-weight: 800; }
+.joueur button { padding: 8px 12px; font-size: 13px; }
